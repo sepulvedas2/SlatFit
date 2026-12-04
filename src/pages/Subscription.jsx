@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe } from "@stripe/stripe-js";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
+  ArrowLeft,
   ArrowRight,
   CalendarClock,
   CheckCircle2,
@@ -16,12 +15,7 @@ import {
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-
-const publishableKey =
-  typeof import.meta !== "undefined"
-    ? import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY
-    : "";
-const stripePromise = publishableKey ? loadStripe(publishableKey) : null;
+import { useAuth } from "@/lib/AuthContext";
 
 const DEFAULT_PLANS = [
   {
@@ -71,86 +65,15 @@ function formatPrice(unitAmount, currency = "brl") {
   }).format(unitAmount / 100);
 }
 
-function SubscriptionPaymentForm({ onComplete }) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const [submitting, setSubmitting] = useState(false);
-  const [elementReady, setElementReady] = useState(false);
-  const [paymentComplete, setPaymentComplete] = useState(false);
-  const [error, setError] = useState("");
-  const canSubmit = Boolean(stripe && elements && elementReady && paymentComplete && !submitting);
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setError("");
-
-    if (!canSubmit) return;
-
-    setSubmitting(true);
-    const { error: stripeError } = await stripe.confirmPayment({
-      elements,
-      confirmParams: {
-        return_url: `${window.location.origin}/Subscription?payment=return`,
-      },
-      redirect: "if_required",
-    });
-
-    if (stripeError) {
-      setError(stripeError.message || "Nao foi possivel confirmar o pagamento.");
-      setSubmitting(false);
-      return;
-    }
-
-    await onComplete();
-    setSubmitting(false);
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      <PaymentElement
-        onReady={() => setElementReady(true)}
-        onChange={(event) => setPaymentComplete(event.complete)}
-      />
-      {!elementReady && (
-        <p className="text-sm text-gray-600">Carregando o formulário de pagamento.</p>
-      )}
-      {elementReady && !paymentComplete && (
-        <p className="text-sm text-gray-600">Preencha os dados do cartão para continuar.</p>
-      )}
-      {error && (
-        <div className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-      <Button
-        type="submit"
-        disabled={!canSubmit}
-        className="h-12 w-full rounded-lg bg-[#CEF17B] font-bold text-[#080626] hover:bg-[#ddff91] disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {submitting ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Confirmando
-          </>
-        ) : (
-          <>
-            Confirmar pagamento
-            <ArrowRight className="ml-2 h-4 w-4" />
-          </>
-        )}
-      </Button>
-    </form>
-  );
-}
-
 export default function Subscription() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
+  const { logout } = useAuth();
   const [selectedPlan, setSelectedPlan] = useState("semester");
-  const [clientSecret, setClientSecret] = useState("");
   const [notice, setNotice] = useState("");
   const [checkoutLocked, setCheckoutLocked] = useState(false);
+  const handledReturn = useRef(false);
 
   const plansQuery = useQuery({
     queryKey: ["billing", "plans"],
@@ -186,24 +109,17 @@ export default function Subscription() {
   const hasAccess = subscription?.hasAccess === true;
   const isOwner = subscription?.accessType === "owner";
 
-  useEffect(() => {
-    if (searchParams.get("payment") === "return") {
-      setNotice("Pagamento recebido. Estamos atualizando seu acesso.");
-      refetchSubscription();
-    }
-  }, [searchParams, refetchSubscription]);
-
-  const createSubscriptionMutation = useMutation({
-    mutationFn: api.billing.createSubscription,
+  const createCheckoutMutation = useMutation({
+    mutationFn: api.billing.createCheckoutSession,
     onSuccess: (result) => {
       if (result?.subscription?.hasAccess) {
         queryClient.setQueryData(["billing", "subscription"], result.subscription);
         navigate("/Dashboard", { replace: true });
         return;
       }
-      if (result?.clientSecret) {
-        setClientSecret(result.clientSecret);
-        setNotice("");
+      if (result?.url) {
+        // Leave the app for the hosted Stripe Checkout page.
+        window.location.assign(result.url);
         return;
       }
       setCheckoutLocked(false);
@@ -224,19 +140,25 @@ export default function Subscription() {
   const refundMutation = useMutation({
     mutationFn: api.billing.requestRefund,
     onSuccess: async (result) => {
-      setClientSecret("");
       queryClient.setQueryData(["billing", "subscription"], result?.subscription ?? null);
       await subscriptionQuery.refetch();
       setNotice("Reembolso solicitado. Seu acesso foi encerrado.");
     },
   });
 
-  const refreshUntilPaid = async () => {
+  const refreshUntilPaid = async (sessionId) => {
     setNotice("Pagamento confirmado. Liberando seu acesso.");
     for (let attempt = 0; attempt < 8; attempt += 1) {
-      const result = await subscriptionQuery.refetch();
-      if (result.data?.hasAccess) {
-        queryClient.setQueryData(["billing", "subscription"], result.data);
+      let data = null;
+      if (sessionId) {
+        // Pull the result straight from Stripe in case the webhook is slow.
+        data = await api.billing.syncCheckout(sessionId).catch(() => null);
+      }
+      if (!data?.hasAccess) {
+        data = (await refetchSubscription()).data;
+      }
+      if (data?.hasAccess) {
+        queryClient.setQueryData(["billing", "subscription"], data);
         navigate("/Dashboard", { replace: true });
         return;
       }
@@ -245,12 +167,35 @@ export default function Subscription() {
     setNotice("Pagamento enviado. Se o acesso nao liberar em instantes, atualize a pagina.");
   };
 
+  useEffect(() => {
+    if (handledReturn.current) return;
+    const payment = searchParams.get("payment");
+    if (payment === "return") {
+      handledReturn.current = true;
+      refreshUntilPaid(searchParams.get("session_id"));
+    } else if (payment === "cancel") {
+      handledReturn.current = true;
+      setNotice("Pagamento cancelado. Você pode escolher um plano e tentar novamente.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   const startCheckout = (planKey) => {
-    if (checkoutLocked || createSubscriptionMutation.isPending) return;
+    if (checkoutLocked || createCheckoutMutation.isPending) return;
     setCheckoutLocked(true);
     setSelectedPlan(planKey);
-    setClientSecret("");
-    createSubscriptionMutation.mutate(planKey);
+    createCheckoutMutation.mutate(planKey);
+  };
+
+  // With access: back to the app. Without access the app is locked behind this
+  // page, so "back" means leaving the account and returning to the login screen.
+  const handleBack = async () => {
+    if (hasAccess) {
+      navigate("/Dashboard");
+      return;
+    }
+    await logout();
+    navigate("/", { replace: true });
   };
 
   const selectedPlanDetails = plans.find((plan) => plan.key === selectedPlan);
@@ -264,6 +209,14 @@ export default function Subscription() {
     <div className="min-h-screen px-4 py-8 text-white">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
         <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            onClick={handleBack}
+            className="inline-flex w-fit items-center gap-2 rounded-lg px-2 py-1 -ml-2 text-sm font-semibold text-[#CEEDB2] transition hover:bg-white/10 hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            {hasAccess ? "Voltar" : "Voltar para o login"}
+          </button>
           <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[#CEF17B]/30 px-3 py-1 text-sm text-[#CEF17B]">
             <Crown className="h-4 w-4" />
             SlatFit Premium
@@ -407,56 +360,32 @@ export default function Subscription() {
                 </p>
               </div>
 
-              {!publishableKey && (
-                <div className="rounded-md border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-                  Configure VITE_STRIPE_PUBLISHABLE_KEY para exibir o formulario de pagamento.
-                </div>
-              )}
-
-              {createSubscriptionMutation.error && (
+              {createCheckoutMutation.error && (
                 <div className="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  {createSubscriptionMutation.error.message}
+                  {createCheckoutMutation.error.message}
                 </div>
               )}
 
-              {!clientSecret && publishableKey && (
-                <Button
-                  onClick={() => startCheckout(selectedPlan)}
-                  disabled={checkoutLocked || createSubscriptionMutation.isPending}
-                  className="h-12 w-full rounded-lg bg-[#0B3936] font-bold text-white hover:bg-[#114b47] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {checkoutLocked || createSubscriptionMutation.isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Preparando
-                    </>
-                  ) : (
-                    <>
-                      Continuar
-                      <ArrowRight className="ml-2 h-4 w-4" />
-                    </>
-                  )}
-                </Button>
-              )}
-
-              {clientSecret && stripePromise && (
-                <Elements
-                  key={clientSecret}
-                  stripe={stripePromise}
-                  options={{
-                    clientSecret,
-                    appearance: {
-                      theme: "stripe",
-                      variables: {
-                        borderRadius: "8px",
-                        colorPrimary: "#0B3936",
-                      },
-                    },
-                  }}
-                >
-                  <SubscriptionPaymentForm onComplete={refreshUntilPaid} />
-                </Elements>
-              )}
+              <Button
+                onClick={() => startCheckout(selectedPlan)}
+                disabled={checkoutLocked || createCheckoutMutation.isPending}
+                className="h-12 w-full rounded-lg bg-[#0B3936] font-bold text-white hover:bg-[#114b47] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {checkoutLocked || createCheckoutMutation.isPending ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Abrindo pagamento seguro
+                  </>
+                ) : (
+                  <>
+                    Ir para o pagamento
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </>
+                )}
+              </Button>
+              <p className="mt-3 text-center text-xs text-gray-500">
+                Você será redirecionado para a página segura da Stripe.
+              </p>
             </Card>
           </div>
         )}

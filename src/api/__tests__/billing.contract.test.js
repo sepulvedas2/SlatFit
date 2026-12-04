@@ -32,15 +32,29 @@ describe('api.billing contract', () => {
     expect(result).toEqual(subscription);
   });
 
-  it('createSubscription() sends only the selected plan key', async () => {
-    global.fetch = vi.fn(async () => jsonResponse({ clientSecret: 'pi_secret_123' }));
+  it('createCheckoutSession() POSTs the plan and returns the hosted Stripe URL', async () => {
+    global.fetch = vi.fn(async () => jsonResponse({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' }));
 
-    await api.billing.createSubscription('annual');
+    const result = await api.billing.createCheckoutSession('monthly');
 
     const [url, opts] = global.fetch.mock.calls[0];
-    expect(url).toBe(`${API_BASE}/billing/create-subscription`);
+    expect(url).toBe(`${API_BASE}/billing/checkout-session`);
     expect(opts.method).toBe('POST');
-    expect(JSON.parse(opts.body)).toEqual({ plan: 'annual' });
+    expect(opts.headers.Authorization).toBe('Bearer test-token');
+    expect(JSON.parse(opts.body)).toEqual({ plan: 'monthly' });
+    expect(result.url).toBe('https://checkout.stripe.com/c/pay/cs_test_1');
+  });
+
+  it('syncCheckout() sends the Checkout session id and returns the subscription', async () => {
+    const subscription = { plan: 'monthly', status: 'active', hasAccess: true };
+    global.fetch = vi.fn(async () => jsonResponse({ subscription }));
+
+    const result = await api.billing.syncCheckout('cs_test_1');
+
+    const [url, opts] = global.fetch.mock.calls[0];
+    expect(url).toBe(`${API_BASE}/billing/sync-checkout`);
+    expect(JSON.parse(opts.body)).toEqual({ sessionId: 'cs_test_1' });
+    expect(result).toEqual(subscription);
   });
 
   it('createPortalSession() and requestRefund() use backend-only billing endpoints', async () => {

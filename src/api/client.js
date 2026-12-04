@@ -43,11 +43,21 @@ async function getSubscription() {
   return json?.subscription ?? null;
 }
 
-async function createSubscription(plan) {
-  return request('/billing/create-subscription', {
+// -> { url } of the hosted Stripe Checkout page (url is null when already subscribed)
+async function createCheckoutSession(plan) {
+  return request('/billing/checkout-session', {
     method: 'POST',
     body: { plan },
   });
+}
+
+// Called after Stripe redirects back, so access unlocks without waiting on the webhook.
+async function syncCheckout(sessionId) {
+  const json = await request('/billing/sync-checkout', {
+    method: 'POST',
+    body: { sessionId },
+  });
+  return json?.subscription ?? null;
 }
 
 async function createPortalSession() {
@@ -64,7 +74,8 @@ export const api = {
   billing: {
     getPlans: getBillingPlans,
     getSubscription,
-    createSubscription,
+    createCheckoutSession,
+    syncCheckout,
     createPortalSession,
     requestRefund,
   },
