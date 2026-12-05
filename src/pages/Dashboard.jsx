@@ -4,7 +4,7 @@ import { db } from "@/components/supabaseApi";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { UtensilsCrossed, TrendingUp } from "lucide-react";
+import { UtensilsCrossed, TrendingUp, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { format, startOfWeek } from "date-fns";
 import HeroHeader from "../components/dashboard/HeroHeader";
@@ -13,6 +13,8 @@ import TodayGoals from "../components/dashboard/TodayGoals";
 import StreakWeeklyCard from "../components/dashboard/StreakWeeklyCard";
 import WeeklyGoalModal from "../components/dashboard/WeeklyGoalModal";
 import OnboardingModal from "../components/onboarding/OnboardingModal";
+import RankingModal from "@/components/progress/RankingModal";
+import { api } from "@/api/client";
 
 // Minimal plan map to determine next workout (mirrors WeeklyPlan data)
 const WEEK_PLANS = {
@@ -115,6 +117,14 @@ function getNextWorkout(dailyWorkouts) {
 export default function Dashboard() {
   const { user } = useAuth();
   const [showGoalModal, setShowGoalModal] = useState(false);
+  const [rankingOpen, setRankingOpen] = useState(false);
+
+  // Same query key as the Progresso page, so the data is shared. Only fetched once opened.
+  const { data: rankingSnapshot } = useQuery({
+    queryKey: ["rankingSnapshot", user?.id],
+    queryFn: async () => (await api.functions.invoke("getRankingSnapshot", {})).data,
+    enabled: !!user?.id && rankingOpen,
+  });
   const queryClient = useQueryClient();
 
   const { data: profile, isFetched: profileFetched } = useQuery({
@@ -290,6 +300,23 @@ export default function Dashboard() {
                 </Button>
               </Link>
             </div>
+
+            <Button
+              variant="outline"
+              onClick={() => setRankingOpen(true)}
+              className="w-full h-12 glass-effect border-[#CEF17B]/20 text-[#CEF17B] hover:bg-[#CEF17B]/10 text-sm font-semibold"
+            >
+              <Trophy className="w-4 h-4 mr-2" />
+              Ranking Global
+            </Button>
+
+            <RankingModal
+              open={rankingOpen}
+              onClose={() => setRankingOpen(false)}
+              currentXp={rankingSnapshot?.currentXp || 0}
+              currentRank={rankingSnapshot?.currentRank || null}
+              leaderboard={rankingSnapshot?.leaderboard || []}
+            />
           </>
         )}
       </div>
