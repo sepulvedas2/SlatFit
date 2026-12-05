@@ -204,6 +204,7 @@ export default function AIWorkoutWizard({ userId, onClose, onWorkoutsGenerated }
       return;
     }
     setIsSaving(true);
+    const createdWorkoutIds = [];
 
     try {
       const usedDays = new Set();
@@ -227,6 +228,7 @@ export default function AIWorkoutWizard({ userId, onClose, onWorkoutsGenerated }
         if (!savedWorkout?.id) {
           throw new Error("Falha ao salvar treino no banco de dados");
         }
+        createdWorkoutIds.push(savedWorkout.id);
 
         for (let j = 0; j < (workout.exercises || []).length; j++) {
           const ex = workout.exercises[j];
@@ -251,6 +253,10 @@ export default function AIWorkoutWizard({ userId, onClose, onWorkoutsGenerated }
       onClose();
     } catch (err) {
       console.error("[AIWorkoutWizard] apply plan failed", err);
+      // Don't leave half-saved workouts behind: a retry would duplicate them.
+      await Promise.allSettled(
+        createdWorkoutIds.map((id) => db.CustomWorkout.delete(id)),
+      );
       toast.error(err?.message || "Não foi possível aplicar o plano. Tente novamente.");
     } finally {
       setIsSaving(false);

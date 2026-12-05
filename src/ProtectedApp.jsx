@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import LoginScreen from '@/components/auth/LoginScreen';
 import Layout from './Layout';
 import { api } from '@/api/client';
+import ErrorBoundary from '@/components/ErrorBoundary';
 
 // Import pages
 import Dashboard from './pages/Dashboard';
@@ -72,6 +73,7 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <Layout>
+      <ErrorBoundary resetKey={location.pathname}>
       <Routes>
         <Route path="/" element={<Navigate to="/Dashboard" replace />} />
         <Route path="/Subscription" element={<Subscription />} />
@@ -88,6 +90,7 @@ const AuthenticatedApp = () => {
         <Route path="/AdminSetup" element={<AdminSetup />} />
         <Route path="*" element={<PageNotFound />} />
       </Routes>
+      </ErrorBoundary>
     </Layout>
   );
 };
