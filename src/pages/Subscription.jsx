@@ -180,6 +180,18 @@ export default function Subscription() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
+  // Back from Stripe can restore this page from the browser cache, still locked.
+  const resetCheckout = createCheckoutMutation.reset;
+  useEffect(() => {
+    const unlock = (event) => {
+      if (!event.persisted) return;
+      setCheckoutLocked(false);
+      resetCheckout();
+    };
+    window.addEventListener("pageshow", unlock);
+    return () => window.removeEventListener("pageshow", unlock);
+  }, [resetCheckout]);
+
   const startCheckout = (planKey) => {
     if (checkoutLocked || createCheckoutMutation.isPending) return;
     setCheckoutLocked(true);
