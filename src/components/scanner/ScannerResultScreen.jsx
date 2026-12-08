@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Slider } from "@/components/ui/slider";
 import * as ai from "@/api/ai";
+import { portionGrams } from "@/lib/portion";
 import { api } from "@/api/client";
 import { db } from "@/components/supabaseApi";
 import {
@@ -121,8 +122,8 @@ export default function ScannerResultScreen({
   const carbsTarget = userProfile?.carbs_target || 250;
   const fatsTarget = userProfile?.fats_target || 65;
 
-  const portionGrams = parseInt(data.portion_size) || 100;
-  const currentGrams = Math.round(portionGrams * portionMultiplier);
+  const grams = portionGrams(data.portion_size);
+  const portionLabel = grams ? `~${Math.round(grams * portionMultiplier)}g` : `${portionMultiplier}× porção`;
 
   // Simple analysis text based on macros + goal
   useEffect(() => {
@@ -147,16 +148,21 @@ export default function ScannerResultScreen({
   const fetchSuggestion = async () => {
     setLoadingSuggestion(true);
     setShowSuggestion(true);
-    const res = await ai.mealSuggestion({
-      food_name: data.food_name,
-      calories: cal,
-      protein: prot,
-      carbs,
-      fats,
-      goal,
-    });
-    setSuggestion(res?.suggestion || null);
-    setLoadingSuggestion(false);
+    try {
+      const res = await ai.mealSuggestion({
+        food_name: data.food_name,
+        calories: cal,
+        protein: prot,
+        carbs,
+        fats,
+        goal,
+      });
+      setSuggestion(res?.suggestion || null);
+    } catch {
+      setSuggestion("Não foi possível gerar a sugestão agora.");
+    } finally {
+      setLoadingSuggestion(false);
+    }
   };
 
   // XP + challenge check after saving
@@ -201,7 +207,7 @@ export default function ScannerResultScreen({
           <div className="absolute inset-0" style={{ background: "linear-gradient(to bottom, transparent 40%, rgba(8,71,52,0.95))" }} />
           <div className="absolute bottom-0 left-0 right-0 p-4">
             <h2 className="text-white font-bold text-2xl leading-tight">{data.food_name}</h2>
-            <p className="text-white/60 text-sm mt-0.5">~{currentGrams}g · {mealType}</p>
+            <p className="text-white/60 text-sm mt-0.5">{portionLabel} · {mealType}</p>
           </div>
           {/* Score badge */}
           <div className="absolute top-3 right-3 w-14 h-14 rounded-2xl flex flex-col items-center justify-center shadow-xl" style={{ background: `${sc}20`, border: `2px solid ${sc}`, backdropFilter: "blur(10px)" }}>
@@ -231,7 +237,7 @@ export default function ScannerResultScreen({
       <div className="p-4 rounded-2xl space-y-3" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)" }}>
         <div className="flex justify-between items-center">
           <span className="text-sm font-semibold text-white/80">Ajuste a porção</span>
-          <span className="text-sm font-bold text-[#CEF17B]">~{currentGrams}g</span>
+          <span className="text-sm font-bold text-[#CEF17B]">{portionLabel}</span>
         </div>
         <Slider value={[portionMultiplier * 100]} onValueChange={([v]) => setPortionMultiplier(v / 100)} min={25} max={300} step={5} className="w-full" />
         <div className="flex justify-between text-[10px] text-white/30">

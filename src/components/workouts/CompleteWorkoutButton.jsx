@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { format } from "date-fns";
 import { api } from "@/api/client";
 import { db } from "@/components/supabaseApi";
 import { useQueryClient } from "@tanstack/react-query";
@@ -32,7 +33,7 @@ export default function CompleteWorkoutButton({ workout, exercises, userId, onCo
     try {
       const intensity = extractIntensity(workout.observacoes);
       const xp = XP_BY_INTENSITY[intensity];
-      const today = new Date().toISOString().split("T")[0];
+      const today = format(new Date(), "yyyy-MM-dd");
 
       await db.WorkoutLog.create({
         user_id: userId,

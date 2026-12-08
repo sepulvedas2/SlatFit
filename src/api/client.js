@@ -23,7 +23,8 @@ async function register(email, password, full_name) {
     action: 'register',
     email,
     password,
-    full_name: full_name ?? email.split('@')[0],
+    // The profile form limits the public name to 20 characters.
+    full_name: (full_name ?? email.split('@')[0]).slice(0, 20),
   });
   if (data?.error) throw new Error(data.error);
   saveUser(data.user, data.token, data.refreshToken);

@@ -8,21 +8,28 @@ export default function MealGenerator({ userProfile }) {
   const [ingredients, setIngredients] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   async function generate(m) {
     setLoading(true);
     setResult(null);
     setMode(m);
-    const res = await ai.mealPlan({
-      goal: userProfile?.goal,
-      weight: userProfile?.current_weight,
-      gender: userProfile?.gender,
-      level: userProfile?.fitness_level,
-      mode: m,
-      ingredients,
-    });
-    setResult(res);
-    setLoading(false);
+    setError("");
+    try {
+      const res = await ai.mealPlan({
+        goal: userProfile?.goal,
+        weight: userProfile?.current_weight,
+        gender: userProfile?.gender,
+        level: userProfile?.fitness_level,
+        mode: m,
+        ingredients,
+      });
+      setResult(res);
+    } catch {
+      setError("Não foi possível gerar as refeições. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -62,6 +69,8 @@ export default function MealGenerator({ userProfile }) {
           </span>
         </button>
       </div>
+
+      {error && <p role="alert" className="text-center text-sm text-red-300">{error}</p>}
 
       {/* Input de ingredientes */}
       {mode === "ingredients" && !result && (

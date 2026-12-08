@@ -68,6 +68,7 @@ export default function Profile() {
       if (!profile) return null;
       return {
         ...profile,
+        display_name: profile.display_name?.slice(0, 20),
         current_weight: profile.current_weight ?? profile.weight,
         target_weight: profile.target_weight ?? profile.goal_weight,
         goal: profile.goal ?? profile.objective,

@@ -42,6 +42,18 @@ function mapProgressWriteToPoints(data = {}) {
   return mapped;
 }
 
+// user_profiles stores objective/weight/goal_weight/biotype; the screens and the
+// AI features read goal/current_weight/target_weight/body_type.
+function addProfileAliases(row) {
+  return {
+    ...row,
+    goal: row.objective ?? row.goal,
+    current_weight: row.weight ?? row.current_weight,
+    target_weight: row.goal_weight ?? row.target_weight,
+    body_type: row.biotype ?? row.body_type,
+  };
+}
+
 export function createEntityAPI(tableName) {
   const defaultSortColumn = tableName === 'user_profiles' ? 'created_at' : 'created_date';
   const isUserProgress = tableName === 'user_progress';
@@ -49,6 +61,10 @@ export function createEntityAPI(tableName) {
   const readSortColumn = isUserProgress
     ? (col) => (col === 'created_date' ? 'updated_date' : col)
     : (col) => col;
+  const fromRows = (rows) => {
+    if (isUserProgress) return rows.map(mapUserPointsToProgress);
+    return tableName === 'user_profiles' ? rows.map(addProfileAliases) : rows;
+  };
 
   return {
     async list(sort = `-${defaultSortColumn}`, limit = 50) {
@@ -59,7 +75,7 @@ export function createEntityAPI(tableName) {
         query: { limit, order: { column: col, ascending: asc } }
       });
       const rows = result?.data || [];
-      return isUserProgress ? rows.map(mapUserPointsToProgress) : rows;
+      return fromRows(rows);
     },
 
     async filter(filters = {}, sort, limit = 500) {
@@ -70,7 +86,7 @@ export function createEntityAPI(tableName) {
         query: { filter: filters, limit, order: { column: col, ascending: asc } }
       });
       const rows = result?.data || [];
-      return isUserProgress ? rows.map(mapUserPointsToProgress) : rows;
+      return fromRows(rows);
     },
 
     async create(data) {
@@ -174,7 +190,7 @@ export function createEntityAPI(tableName) {
         query: { filter: { id }, limit: 1 }
       });
       const row = result?.data?.[0] || null;
-      return isUserProgress ? mapUserPointsToProgress(row) : row;
+      return row && fromRows([row])[0];
     }
   };
 }

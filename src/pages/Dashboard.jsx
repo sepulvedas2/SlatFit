@@ -57,6 +57,8 @@ const WEEK_PLANS = {
   },
 };
 
+import { sessionDates, streakDays } from '@/lib/workout-stats';
+
 const PLAN_TITLES = {
   1: "Planilha 1 – Iniciante",
   2: "Planilha 2 – Intermediário",
@@ -151,16 +153,12 @@ export default function Dashboard() {
     queryKey: ['todayFoods', user?.id, today],
     queryFn: () => db.FoodLog.filter({ user_id: user.id, log_date: today }),
     enabled: !!user?.id && !!profile,
-    initialData: [],
-    staleTime: 2 * 60 * 1000,
   });
 
   const { data: todayWorkouts = [] } = useQuery({
     queryKey: ['todayWorkouts', user?.id, today],
     queryFn: () => db.WorkoutLog.filter({ user_id: user.id, completed_date: today }),
     enabled: !!user?.id && !!profile,
-    initialData: [],
-    staleTime: 2 * 60 * 1000,
   });
 
   const { data: nutritionData } = useQuery({
@@ -170,7 +168,6 @@ export default function Dashboard() {
       return data[0] || null;
     },
     enabled: !!user?.id && !!profile,
-    staleTime: 2 * 60 * 1000,
   });
 
   // Fetch all daily workouts to determine next workout
@@ -178,8 +175,12 @@ export default function Dashboard() {
     queryKey: ['allDailyWorkouts', user?.id],
     queryFn: () => db.DailyWorkout.filter({ user_id: user.id }),
     enabled: !!user?.id && !!profile,
-    initialData: [],
-    staleTime: 2 * 60 * 1000,
+  });
+
+  const { data: workoutLogs = [] } = useQuery({
+    queryKey: ['workoutLogs', user?.id],
+    queryFn: () => db.WorkoutLog.filter({ user_id: user.id }),
+    enabled: !!user?.id && !!profile,
   });
 
   const { data: userProgress } = useQuery({
@@ -189,7 +190,6 @@ export default function Dashboard() {
       return list[0] ?? null;
     },
     enabled: !!user?.id,
-    staleTime: 2 * 60 * 1000,
   });
 
   const saveWeeklyGoalMutation = useMutation({
@@ -224,16 +224,9 @@ export default function Dashboard() {
 
   const { nextWorkout, allDone } = getNextWorkout(allDailyWorkouts);
   const currentWeekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
-  const completedWorkouts = allDailyWorkouts.filter((w) => w.completed);
-  const weeklyCompleted = completedWorkouts.filter((w) => w.completed_date >= currentWeekStart).length;
-  const completedDates = [...new Set(completedWorkouts.map((w) => w.completed_date).filter(Boolean))].sort().reverse();
-  let currentStreak = 0;
-  for (let i = 0; i < completedDates.length; i++) {
-    const expected = new Date();
-    expected.setDate(expected.getDate() - i);
-    if (new Date(completedDates[i]).toDateString() === expected.toDateString()) currentStreak++;
-    else break;
-  }
+  const sessions = sessionDates(workoutLogs, allDailyWorkouts);
+  const weeklyCompleted = sessions.filter((date) => date >= currentWeekStart).length;
+  const currentStreak = streakDays(sessions);
   const dashboardPoints = {
     daily_streak: currentStreak,
     longest_streak: Math.max(userProgress?.longest_streak || 0, currentStreak),

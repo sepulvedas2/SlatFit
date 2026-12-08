@@ -14,7 +14,8 @@ import {
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { motion } from "framer-motion";
-import { format, startOfWeek, addDays, subWeeks, differenceInMinutes } from "date-fns";
+import { format, startOfWeek, addDays, subWeeks, differenceInMinutes, parseISO } from "date-fns";
+import { sessionDates, streakDays } from "@/lib/workout-stats";
 import { ptBR } from "date-fns/locale";
 import ProgressChart from "../components/progress/ProgressChart";
 import WeeklyBarChart from "../components/progress/WeeklyBarChart";
@@ -50,8 +51,9 @@ export default function WorkoutProgress() {
     progress_percentage: Math.round((currentWeekCompleted.length / 6) * 100),
   };
   const weekDays = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-  const totalWorkouts = dailyWorkouts.filter(w => w.completed).length;
-  const weekWorkouts = currentWeekCompleted.length;
+  const sessions = sessionDates(workoutLogs, dailyWorkouts);
+  const totalWorkouts = sessions.length;
+  const weekWorkouts = sessions.filter(date => date >= format(weekStart, 'yyyy-MM-dd')).length;
 
   // Calculate detailed statistics
   const totalMinutes = workoutLogs.reduce((acc, log) => acc + (log.duration_minutes || 45), 0);
@@ -61,32 +63,7 @@ export default function WorkoutProgress() {
   const avgCaloriesPerWorkout = totalWorkouts > 0 ? Math.round(totalCalories / totalWorkouts) : 0;
   const avgDuration = totalWorkouts > 0 ? Math.round(totalMinutes / totalWorkouts) : 0;
 
-  // Calculate streak
-  const calculateStreak = () => {
-    const completedDates = dailyWorkouts
-      .filter(w => w.completed && w.completed_date)
-      .map(w => w.completed_date)
-      .sort((a, b) => new Date(b) - new Date(a));
-    
-    if (completedDates.length === 0) return 0;
-    
-    let streak = 1;
-    const today = new Date().toISOString().split('T')[0];
-    const lastWorkout = completedDates[0];
-    
-    // Check if last workout was today or yesterday
-    const daysDiff = Math.floor((new Date(today) - new Date(lastWorkout)) / (1000 * 60 * 60 * 24));
-    if (daysDiff > 1) return 0;
-    
-    for (let i = 1; i < completedDates.length; i++) {
-      const diff = Math.floor((new Date(completedDates[i-1]) - new Date(completedDates[i])) / (1000 * 60 * 60 * 24));
-      if (diff <= 2) streak++;
-      else break;
-    }
-    return streak;
-  };
-
-  const currentStreak = calculateStreak();
+  const currentStreak = streakDays(sessions);
 
   // Data for weekly chart
   const weeklyChartData = [
@@ -102,13 +79,12 @@ export default function WorkoutProgress() {
     for (let i = 6; i >= 0; i--) {
       const date = new Date();
       date.setDate(date.getDate() - i);
-      const dateStr = date.toISOString().split('T')[0];
-      const dayWorkouts = dailyWorkouts.filter(w => w.completed_date === dateStr);
+      const dateStr = format(date, 'yyyy-MM-dd');
       const dayLogs = workoutLogs.filter(w => w.completed_date === dateStr);
       
       data.push({
         name: format(date, 'EEE', { locale: ptBR }),
-        treinos: dayWorkouts.length,
+        treinos: sessions.filter(d => d === dateStr).length,
         calorias: dayLogs.reduce((acc, log) => acc + (log.calories_burned || 0), 0),
         minutos: dayLogs.reduce((acc, log) => acc + (log.duration_minutes || 0), 0),
       });
@@ -296,30 +272,21 @@ export default function WorkoutProgress() {
         <Card className="glass-effect border-[#CEF17B]/20 p-6">
           <h3 className="font-bold text-white mb-4">Treinos Recentes</h3>
           <div className="space-y-3">
-            {dailyWorkouts
-              .filter(w => w.completed)
-              .sort((a, b) => new Date(b.completed_date) - new Date(a.completed_date))
+            {[...workoutLogs]
+              .sort((a, b) => b.completed_date.localeCompare(a.completed_date))
               .slice(0, 5)
-              .map((workout, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between p-3 bg-white/5 rounded-lg"
-                >
-                  <div className="flex items-center gap-3">
-                    <CheckCircle className="w-5 h-5 text-green-400" />
-                    <div>
-                      <p className="text-white font-semibold text-sm">{workout.muscle_group}</p>
-                      <p className="text-xs text-[#CEEDB2]">
-                        {format(new Date(workout.completed_date), "d 'de' MMMM", { locale: ptBR })}
-                      </p>
-                    </div>
+              .map((log) => (
+                <div key={log.id} className="flex items-center gap-3 p-3 bg-white/5 rounded-lg">
+                  <CheckCircle className="w-5 h-5 text-green-400" />
+                  <div>
+                    <p className="text-white font-semibold text-sm">{log.workout_name}</p>
+                    <p className="text-xs text-[#CEEDB2]">
+                      {format(parseISO(log.completed_date), "d 'de' MMMM", { locale: ptBR })}
+                    </p>
                   </div>
-                  <Badge className="bg-[#CEF17B]/20 text-[#CEF17B] border-0 text-xs">
-                    Semana {workout.week_number}
-                  </Badge>
                 </div>
               ))}
-            {dailyWorkouts.filter(w => w.completed).length === 0 && (
+            {workoutLogs.length === 0 && (
               <p className="text-center text-white/60 py-8">
                 Nenhum treino concluído ainda. Vamos começar! 💪
               </p>

@@ -57,7 +57,8 @@ async function runOperation(operation, input, { onRetry } = {}) {
   let lastError;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     try {
-      const data = await request(`/ai/${operation}`, { method: 'POST', body: input ?? {} });
+      const body = sanitizeContext(input ?? {});
+      const data = await request(`/ai/${operation}`, { method: 'POST', body });
       if (data?.error) {
         const error = new Error(data.error);
         error.status = 502;
@@ -117,7 +118,8 @@ export function chat({ persona, message, history, context }) {
   return runOperation('chat', {
     persona,
     message,
-    history,
+    // The server accepts at most 20 earlier messages of 2000 characters.
+    history: history?.slice(-20).map(({ role, content }) => ({ role, content: String(content).slice(0, 2000) })),
     context: sanitizeContext(context),
   });
 }
