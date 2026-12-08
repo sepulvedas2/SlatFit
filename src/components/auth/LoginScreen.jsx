@@ -16,10 +16,10 @@ function friendlyAuthError(err) {
   if (lower.includes('missing bearer') || lower.includes('unauthorized') || lower.includes('not authenticated')) {
     return 'Faça login para continuar.';
   }
-  if (lower.includes('invalid login') || lower.includes('invalid credentials')) {
+  if (lower.includes('invalid login') || lower.includes('invalid credentials') || lower.includes('email ou senha')) {
     return 'Email ou senha incorretos.';
   }
-  if (lower.includes('email not confirmed')) {
+  if (lower.includes('email not confirmed') || lower.includes('confirme seu email')) {
     return 'Confirme seu email antes de entrar.';
   }
   if (lower.includes('user already registered') || lower.includes('already been registered')) {
@@ -71,7 +71,10 @@ export default function LoginScreen({ onLogin }) {
 
       if (onLogin) onLogin(user);
     } catch (err) {
-      setError(friendlyAuthError(err));
+      const message = friendlyAuthError(err);
+      // The account exists: show the tab that has "Esqueci minha senha".
+      if (tab === 'register' && message.includes('já tem conta')) setTab('login');
+      setError(message);
     } finally {
       setLoading(false);
     }
