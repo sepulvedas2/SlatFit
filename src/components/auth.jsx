@@ -8,10 +8,21 @@ const safeStorage = () => {
   }
 };
 
-export function saveUser(user, token) {
+export function saveUser(user, token, refreshToken) {
   const storage = safeStorage();
   if (!storage) return;
-  storage.setItem(AUTH_KEY, JSON.stringify({ user, token }));
+  // Re-saving the same user (e.g. after /auth/me) keeps their refresh token.
+  const keep = getStoredUser()?.id === user?.id ? getStoredRefreshToken() : null;
+  storage.setItem(AUTH_KEY, JSON.stringify({ user, token, refreshToken: refreshToken ?? keep }));
+}
+
+export function getStoredRefreshToken() {
+  try {
+    const data = safeStorage()?.getItem(AUTH_KEY);
+    return data ? JSON.parse(data).refreshToken ?? null : null;
+  } catch {
+    return null;
+  }
 }
 
 export function clearUser() {

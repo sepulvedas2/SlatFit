@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { api } from '@/api/client';
+import { SESSION_EXPIRED_EVENT } from '@/api/transport';
 import { getStoredToken, getStoredUser, clearUser } from '@/components/auth';
 import { queryClientInstance } from '@/lib/query-client';
 
@@ -26,7 +27,14 @@ export const AuthProvider = ({ children }) => {
       setUser(currentUser);
       setIsAuthenticated(true);
     } catch (error) {
-      // Token missing/expired/invalid -> drop the session entirely.
+      // Only a rejected session signs out. A slow, failing or unreachable
+      // server keeps it, and the app offers to retry.
+      const stored = getStoredUser();
+      if (error?.status !== 401 && stored) {
+        setUser(stored);
+        setIsAuthenticated(true);
+        return;
+      }
       clearUser();
       setUser(null);
       setIsAuthenticated(false);
@@ -39,6 +47,17 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     validateSession();
   }, [validateSession]);
+
+  useEffect(() => {
+    const expire = () => {
+      queryClientInstance.clear();
+      setUser(null);
+      setIsAuthenticated(false);
+      setAuthError('Sua sessão expirou. Entre novamente.');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, expire);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
+  }, []);
 
   const login = useCallback(async (email, password) => {
     const loggedUser = await api.auth.login(email, password);

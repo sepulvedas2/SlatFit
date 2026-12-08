@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/components/auth', () => ({
   getStoredToken: () => 'test-token',
+  getStoredRefreshToken: () => null,
   saveUser: vi.fn(),
   clearUser: vi.fn(),
   getStoredUser: vi.fn(),
@@ -42,14 +43,14 @@ describe('api.auth contract', () => {
 
   it('login() invokes supabaseAuth with action=login and stores { user, token }', async () => {
     const user = { id: '1', email: 'a@b.c' };
-    global.fetch = vi.fn(async () => jsonResponse({ user, token: 'tok-123' }));
+    global.fetch = vi.fn(async () => jsonResponse({ user, token: 'tok-123', refreshToken: 'ref-123' }));
 
     const result = await api.auth.login('a@b.c', 'secret');
 
     const [url, opts] = global.fetch.mock.calls[0];
     expect(url).toBe(`${API_BASE}/functions/supabaseAuth`);
     expect(JSON.parse(opts.body)).toEqual({ action: 'login', email: 'a@b.c', password: 'secret' });
-    expect(authStore.saveUser).toHaveBeenCalledWith(user, 'tok-123');
+    expect(authStore.saveUser).toHaveBeenCalledWith(user, 'tok-123', 'ref-123');
     expect(result).toEqual(user);
   });
 

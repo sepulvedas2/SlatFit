@@ -14,7 +14,7 @@ async function me() {
 async function login(email, password) {
   const { data } = await invokeFunction('supabaseAuth', { action: 'login', email, password });
   if (data?.error) throw new Error(data.error);
-  saveUser(data.user, data.token);
+  saveUser(data.user, data.token, data.refreshToken);
   return data.user;
 }
 
@@ -26,11 +26,16 @@ async function register(email, password, full_name) {
     full_name: full_name ?? email.split('@')[0],
   });
   if (data?.error) throw new Error(data.error);
-  saveUser(data.user, data.token);
+  saveUser(data.user, data.token, data.refreshToken);
   return data.user;
 }
 
 async function logout() {
+  // Revoke on the server without making the user wait for it. request() reads
+  // the token before clearUser() removes it.
+  if (getStoredToken()) {
+    request('/auth/logout', { method: 'POST', retryAuth: false }).catch(() => {});
+  }
   clearUser();
 }
 

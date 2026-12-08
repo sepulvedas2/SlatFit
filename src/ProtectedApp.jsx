@@ -27,7 +27,7 @@ import Subscription from './pages/Subscription';
 setupIframeMessaging();
 
 const AuthenticatedApp = () => {
-  const { isLoading, isAuthenticated } = useAuth();
+  const { isLoading, isAuthenticated, logout } = useAuth();
   const location = useLocation();
 
   const billingQuery = useQuery({
@@ -59,6 +59,20 @@ const AuthenticatedApp = () => {
     return (
       <div className="fixed inset-0 flex items-center justify-center" style={{ backgroundColor: '#0B3936' }}>
         <div className="w-10 h-10 border-2 border-[#CEF17B] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // Without an answer we don't know whether they paid, so don't send them to
+  // the plans page as if they hadn't.
+  if (billingQuery.isError && !billingQuery.data) {
+    return (
+      <div role="alert" className="fixed inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center text-white" style={{ backgroundColor: '#0B3936' }}>
+        <p>Não foi possível conectar agora. Sua conta continua conectada.</p>
+        <button type="button" onClick={() => billingQuery.refetch()} className="h-11 rounded-lg bg-[#CEF17B] px-6 font-bold text-[#080626]">
+          Tentar novamente
+        </button>
+        <button type="button" onClick={logout} className="text-sm underline">Sair</button>
       </div>
     );
   }

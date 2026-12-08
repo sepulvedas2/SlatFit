@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Lock the token so we can assert the Authorization header contract.
 vi.mock('@/components/auth', () => ({
   getStoredToken: () => 'test-token',
+  getStoredRefreshToken: () => null,
   saveUser: vi.fn(),
   clearUser: vi.fn(),
   getStoredUser: vi.fn(),
