@@ -20,6 +20,7 @@ import { LineChart, Line, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { motion } from "framer-motion";
 import { useTheme } from "@/components/ThemeContext";
 import ProfileAvatarPicker from "@/components/profile/ProfileAvatarPicker";
+import { needsProfileSetup } from "@/lib/profile-setup";
 import OnboardingModal from "@/components/onboarding/OnboardingModal";
 import { toast } from "@/components/ui/use-toast";
 
@@ -60,7 +61,7 @@ export default function Profile() {
   const { isDark } = useTheme();
   const queryClient = useQueryClient();
 
-  const { data: profile, isFetched: profileFetched } = useQuery({
+  const { data: profile, isSuccess: profileLoaded } = useQuery({
     queryKey: ['userProfile', user?.id],
     queryFn: async () => {
       const profiles = await db.UserProfile.filter({ id: user.id });
@@ -78,7 +79,8 @@ export default function Profile() {
     enabled: !!user?.id,
   });
 
-  const showOnboarding = !!user?.id && profileFetched && !profile;
+  // Only after a successful load: a failed request says nothing about the profile.
+  const showOnboarding = !!user?.id && profileLoaded && needsProfileSetup(profile);
 
   const saveAvatarMutation = useMutation({
     mutationFn: async (patch) => {
@@ -247,6 +249,7 @@ export default function Profile() {
       {showOnboarding && (
         <OnboardingModal
           user={user}
+          profile={profile}
           isOpen
           onComplete={() => {
             queryClient.invalidateQueries({ queryKey: ['userProfile', user?.id] });

@@ -31,13 +31,8 @@ export default function Workouts() {
     queryKey: ['userProfile', user?.id],
     queryFn: async () => {
       if (!user?.id) return null;
-      try {
-        const profiles = await db.UserProfile.filter({ id: user.id });
-        return profiles[0] || null;
-      } catch (error) {
-        console.error('[Workouts] Erro ao buscar perfil:', error);
-        return null;
-      }
+      const profiles = await db.UserProfile.filter({ id: user.id });
+      return profiles[0] || null;
     },
     enabled: !!user?.id,
     retry: 1,

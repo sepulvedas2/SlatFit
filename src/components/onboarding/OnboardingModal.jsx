@@ -11,20 +11,22 @@ import ProfileAvatarPicker from "@/components/profile/ProfileAvatarPicker";
 
 const TOTAL_STEPS = 6;
 
-export default function OnboardingModal({ user, isOpen, onComplete }) {
+export default function OnboardingModal({ user, profile, isOpen, onComplete }) {
   const [step, setStep] = useState(1);
+  const [skipped, setSkipped] = useState(false);
   const [formData, setFormData] = useState({
-    height: "",
-    current_weight: "",
-    target_weight: "",
-    age: "",
-    gender: "male",
-    goal: "weight_loss",
-    fitness_level: "Iniciante",
-    activity_level: "moderate",
-    body_type: "mesomorph",
-    avatar_url: null,
-    avatar_public_consent_at: null,
+    height: profile?.height || "",
+    current_weight: profile?.current_weight || "",
+    target_weight: profile?.target_weight || "",
+    age: profile?.age || "",
+    gender: profile?.gender || "male",
+    goal: profile?.goal || "weight_loss",
+    fitness_level: profile?.fitness_level || "Iniciante",
+    activity_level: profile?.activity_level || "moderate",
+    body_type: profile?.body_type || "mesomorph",
+    // A saved photo without recorded consent would disable the last step.
+    avatar_url: profile?.avatar_public_consent_at ? profile.avatar_url : null,
+    avatar_public_consent_at: profile?.avatar_public_consent_at || null,
   });
 
   const createProfileMutation = useMutation({
@@ -54,11 +56,12 @@ export default function OnboardingModal({ user, isOpen, onComplete }) {
       const fats = (calories * 0.25) / 9;
       const carbs = (calories - (protein * 4) - (fats * 9)) / 4;
 
-      return db.UserProfile.create({
+      // Signup already created the row, so this completes it.
+      return db.UserProfile.upsert({
         id: user.id,
         user_id: user.id,
         email: user.email,
-        display_name: user.full_name || user.email?.split("@")[0] || "Atleta",
+        display_name: (profile?.display_name || user.full_name || user.email?.split("@")[0] || "Atleta").slice(0, 20),
         height,
         age,
         weight: currentWeight,
@@ -72,10 +75,10 @@ export default function OnboardingModal({ user, isOpen, onComplete }) {
         protein_target: Math.round(protein),
         carbs_target: Math.round(carbs),
         fats_target: Math.round(fats),
-        theme_preference: "default",
-        avatar_url: data.avatar_url || null,
+        theme_preference: profile?.theme_preference || "default",
+        avatar_url: data.avatar_url || profile?.avatar_url || null,
         avatar_public_consent_at: data.avatar_public_consent_at || null,
-      });
+      }, "id");
     },
     onSuccess: () => {
       onComplete();
@@ -122,7 +125,7 @@ export default function OnboardingModal({ user, isOpen, onComplete }) {
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={() => {}}>
+    <Dialog open={isOpen && !skipped} onOpenChange={() => {}}>
       <DialogContent className="flex max-h-[min(92dvh,720px)] w-[calc(100%-1.5rem)] max-w-md flex-col gap-0 overflow-hidden border-[#CEF17B]/20 bg-[#084734] p-0 sm:rounded-xl [&>button]:hidden">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div className="absolute left-0 right-0 top-0 z-10 h-1 bg-white/10">
@@ -417,6 +420,15 @@ export default function OnboardingModal({ user, isOpen, onComplete }) {
               )}
             </AnimatePresence>
           </div>
+
+          {createProfileMutation.isError && (
+            <div className="px-5 pt-2 text-center sm:px-6">
+              <p role="alert" className="text-sm text-red-300">Não foi possível salvar agora. Tente novamente.</p>
+              <button type="button" onClick={() => setSkipped(true)} className="text-sm text-[#CEEDB2] underline">
+                Pular por agora
+              </button>
+            </div>
+          )}
 
           <div className="flex shrink-0 gap-3 border-t border-white/10 bg-[#084734] px-5 py-4 sm:px-6">
               {step > 1 && (

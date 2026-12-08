@@ -12,6 +12,7 @@ import HeroAction from "../components/dashboard/HeroAction";
 import TodayGoals from "../components/dashboard/TodayGoals";
 import StreakWeeklyCard from "../components/dashboard/StreakWeeklyCard";
 import WeeklyGoalModal from "../components/dashboard/WeeklyGoalModal";
+import { needsProfileSetup } from "@/lib/profile-setup";
 import OnboardingModal from "../components/onboarding/OnboardingModal";
 import RankingModal from "@/components/progress/RankingModal";
 import { api } from "@/api/client";
@@ -129,23 +130,19 @@ export default function Dashboard() {
   });
   const queryClient = useQueryClient();
 
-  const { data: profile, isFetched: profileFetched } = useQuery({
+  const { data: profile, isSuccess: profileLoaded } = useQuery({
     queryKey: ['userProfile', user?.id],
     queryFn: async () => {
-      try {
-        const profiles = await db.UserProfile.filter({ id: user.id });
-        return profiles[0] || null;
-      } catch (error) {
-        console.error('[Dashboard] Erro ao buscar perfil:', error);
-        return null;
-      }
+      const profiles = await db.UserProfile.filter({ id: user.id });
+      return profiles[0] || null;
     },
     enabled: !!user?.id,
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
 
-  const showOnboarding = !!user?.id && profileFetched && !profile;
+  // Only after a successful load: a failed request says nothing about the profile.
+  const showOnboarding = !!user?.id && profileLoaded && needsProfileSetup(profile);
 
   const today = format(new Date(), 'yyyy-MM-dd');
 
@@ -249,6 +246,7 @@ export default function Dashboard() {
         {showOnboarding && (
           <OnboardingModal
             user={user}
+            profile={profile}
             isOpen
             onComplete={() => {
               queryClient.invalidateQueries({ queryKey: ['userProfile', user?.id] });
