@@ -500,7 +500,8 @@ export default function Profile() {
                 className="fixed z-[60] border-t border-white/10 bg-[#162A28]/95 px-4 pt-3 backdrop-blur-xl"
                 style={{
                   position: 'fixed',
-                  bottom: '70px',
+                  bottom: 0,
+                  paddingBottom: 'env(safe-area-inset-bottom)',
                   left: '0',
                   right: '0',
                   width: '100%',

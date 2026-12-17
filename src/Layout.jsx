@@ -48,7 +48,7 @@ function AppLayout({ children }) {
           bottom: 0 !important;
           left: 0 !important;
           right: 0 !important;
-          z-index: 99999 !important;
+          z-index: 40 !important;
           pointer-events: auto !important;
         }
       `}</style>
@@ -60,7 +60,7 @@ function AppLayout({ children }) {
       <nav
         className="bottom-navigation"
         style={{
-          position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 99999,
+          position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 40,
           backgroundColor: navBg,
           borderTop: '1px solid rgba(206, 241, 123, 0.2)',
           backdropFilter: 'blur(20px)',
