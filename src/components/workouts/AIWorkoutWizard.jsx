@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import * as ai from "@/api/ai";
 import { db } from "@/components/supabaseApi";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { workoutAnswersFromProfile } from "@/lib/workout-prefill";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -148,6 +149,19 @@ export default function AIWorkoutWizard({ userId, onClose, onWorkoutsGenerated }
 
   const queryClient = useQueryClient();
 
+  // Goal and level are already in the profile, so offer them as the answer.
+  const { data: profile } = useQuery({
+    queryKey: ["userProfile", userId],
+    queryFn: async () => (await db.UserProfile.filter({ id: userId }))[0] || null,
+    enabled: !!userId,
+  });
+  const [fromProfile, setFromProfile] = useState({});
+  useEffect(() => {
+    const known = workoutAnswersFromProfile(profile);
+    setAnswers((prev) => ({ ...known, ...prev }));
+    setFromProfile(known);
+  }, [profile]);
+
   const stepKey = STEPS[currentStep].id;
   const stepOptions = OPTIONS[stepKey];
   const selectedValue = answers[stepKey];
@@ -156,6 +170,7 @@ export default function AIWorkoutWizard({ userId, onClose, onWorkoutsGenerated }
   const handleSelect = (value) => {
     const newAnswers = { ...answers, [stepKey]: value };
     setAnswers(newAnswers);
+    setFromProfile((prev) => ({ ...prev, [stepKey]: undefined }));
 
     // Auto-advance after short delay
     setTimeout(() => {
@@ -436,7 +451,11 @@ export default function AIWorkoutWizard({ userId, onClose, onWorkoutsGenerated }
                 {stepKey === "tempo" && "Quanto tempo você tem por treino?"}
                 {stepKey === "lesao" && "Você tem alguma lesão ou restrição?"}
               </h2>
-              <p className="text-[#CEEDB2] text-sm mb-5">Selecione a opção que melhor descreve você</p>
+              <p className="text-[#CEEDB2] text-sm mb-5">
+                {fromProfile[stepKey] && answers[stepKey] === fromProfile[stepKey]
+                  ? "Do seu perfil — toque nela para confirmar ou escolha outra"
+                  : "Selecione a opção que melhor descreve você"}
+              </p>
 
               <div className="space-y-3">
                 {stepOptions.map((option) => (
